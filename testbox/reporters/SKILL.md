@@ -322,6 +322,10 @@ new testbox.system.TestBox(
 - **Removed in 7.2:** the `url.fullPage` switch. An HTML reporter always returns a complete page.
 - The inlined front-end libraries are vendored in `build/vendor` and rebuilt with `box run-script assets:update` (contributors only).
 
+### Coverage Card (TestBox 7.3+)
+
+When coverage is on (BoxLang with the code profiler, see the `testing-coverage` skill), the HTML reporters show a **coverage card**: a coverage ring, threshold chips, the report paths (coverage browser, Cobertura, LCOV, SonarQube), your best and worst covered files, and an *Open coverage browser* link. Colors and chips follow the `coverageThresholds` option (`good` 85, `bad` 50 by default). The standalone coverage report uses the same look, all inline, so it works offline.
+
 ---
 
 ## Spec Attachments and Attempts (TestBox 7.2+)
