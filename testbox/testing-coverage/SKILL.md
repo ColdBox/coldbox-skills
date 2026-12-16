@@ -1,271 +1,187 @@
 ---
 name: testing-coverage
-description: "Use this skill when setting up code coverage analysis for ColdBox/ColdFusion/BoxLang applications, configuring coverage reporting, enabling coverage on the CFML web runner with the coverageEnabled URL parameter (opt-in since TestBox 7.1), integrating coverage with CI pipelines, using TestBox coverage options, interpreting coverage metrics, or improving test coverage of untested code paths."
+description: "Use this skill when setting up or interpreting TestBox code coverage on BoxLang: turning on the BoxLang code profiler, the --coverage CLI flags, the coverage options struct (pathToCapture, whitelist, blacklist, coverageThresholds), the coverage browser, Cobertura, LCOV and SonarQube exports, the coverage card in the HTML reporters, publishing coverage in GitHub Actions, or finding untested code."
 applyTo: "**/tests/**/*.{bx,bxm,cfc,cfm,cfml}"
 ---
 
-# Code Coverage Testing
+# Code Coverage with TestBox
 
 ## Overview
 
-Code coverage measures which parts of your code execute during tests. TestBox and CommandBox integrate with coverage tools to generate reports, identify untested code, and track coverage over time.
+TestBox measures line coverage with the **BoxLang code profiler**. There are no agents and no instrumentation to buy. Coverage is **BoxLang only**: on Adobe ColdFusion and Lucee every coverage option is ignored and no report is written.
 
-## Language Mode Reference
-
-Examples use **BoxLang (`.bx`)** syntax by default. Adapt for your target language:
-
-| Concept | BoxLang (`.bx`) | CFML (`.cfc`) |
-|---------|-----------------|---------------|
-| Class declaration | `class [extends="..."] {` | `component [extends="..."] {` |
-| DI annotation | `@inject` above `property name="svc";` | `property name="svc" inject="svc";` |
-| View templates | `.bxm` suffix | `.cfm` / `.cfml` suffix |
-| Tag prefix | `<bx:if>`, `<bx:output>`, `<bx:set>` | `<cfif>`, `<cfoutput>`, `<cfset>` |
-
-> **CFML Compat Mode**: With BoxLang + CFML Compat module, `.bx` and `.cfc` files coexist freely. BoxLang-native classes use `class {}` (`.bx` files); CFML-compat classes use `component {}` (`.cfc` files).
-
-## Coverage Is Opt-In (TestBox 7.1+)
-
-The `coverageEnabled` URL parameter on the CFML web runners (`HTMLRunner.cfm`,
-`StreamingRunner.cfm`) now defaults to **`false`**. It used to default to `true`, which meant
-every browser test run paid the instrumentation cost whether or not anyone wanted a report.
-
-```
-# Coverage OFF — the default since 7.1
-http://localhost:8080/tests/runner.cfm
-
-# Coverage ON — opt in explicitly
-http://localhost:8080/tests/runner.cfm?coverageEnabled=true
-```
-
-Coverage collection requires **FusionReactor**; without it the run proceeds with coverage
-disabled. If a CI job or a bookmarked runner URL relied on the old default and its coverage
-report has gone empty, append `?coverageEnabled=true`.
-
-> This affects only the URL parameter on the CFML web runners. Coverage configured through
-> `box.json`, through the `options.coverage.enabled` struct passed to `new TestBox()`, or through
-> `box testbox run --coverage` is unchanged — those were always explicit.
-
----
-
-## Coverage Types
-
-- **Line Coverage**: Percentage of code lines executed
-- **Branch Coverage**: Percentage of decision branches taken (if/else paths)
-- **Function Coverage**: Percentage of functions called
-
-**Coverage Goals:**
-- **80%+** — Good for most projects
-- **90%+** — Excellent for critical systems
-
-## TestBox Coverage Configuration
-
-```boxlang
-// box.json — configure TestBox coverage
-{
-    "testbox": {
-        "runner": "http://localhost:8080/tests/runner.cfm",
-        "coverage": {
-            "enabled": true,
-            "sonarQubeXML": "coverage/sonarqube.xml",
-            "pathMappings": {
-                "/app": "#expandPath( '/' )#"
-            },
-            "excludes": [
-                "tests/**",
-                "node_modules/**",
-                "*.json"
-            ],
-            "includes": [
-                "models/**",
-                "handlers/**",
-                "modules/**"
-            ]
-        }
-    }
-}
-```
-
-## Running Coverage via CommandBox
+Coverage needs the profiler switched on before BoxLang starts:
 
 ```bash
-# Run tests with coverage
-box testbox run --coverage
-
-# Generate HTML coverage report
-box testbox run --coverage --reporter=HtmlCoverage
-
-# Coverage with specific output directory
-box testbox run coverage outputDir=./coverage reporter=HtmlCoverage
-
-# Run and generate Cobertura XML for CI
-box testbox run --reporter=Cobertura --outputFile=coverage.xml
+BOXLANG_CODEPROFILERENABLED=true ./run --coverage
 ```
 
-## Coverage in TestBox Runner
+Without `BOXLANG_CODEPROFILERENABLED=true` no data is captured and no coverage report is written.
+
+> FusionReactor is no longer used for coverage. Drop any FusionReactor setup that older docs describe.
+
+## Run It From the CLI
+
+The BoxLang runner (`./run`) takes these flags:
+
+| Flag | Purpose |
+| --- | --- |
+| `--coverage` | Turn coverage on (default `false`) |
+| `--coverage-path` | Folder to capture, defaults to the project root |
+| `--coverage-whitelist` | Globs, relative to the coverage path, to include |
+| `--coverage-blacklist` | Globs, relative to the coverage path, to exclude |
+| `--coverage-browser-dir` | Folder for the HTML coverage browser (wiped on every run) |
+| `--coverage-sonarqube-path` | File for the SonarQube generic coverage XML |
+| `--coverage-cobertura-path` | File for the Cobertura XML |
+| `--coverage-lcov-path` | File for the LCOV file |
+
+```bash
+BOXLANG_CODEPROFILERENABLED=true ./run --coverage \
+    --coverage-cobertura-path=$PWD/tests/results/coverage/cobertura.xml \
+    --coverage-lcov-path=$PWD/tests/results/coverage/lcov.info \
+    --coverage-browser-dir=$PWD/tests/results/coverage/browser
+```
+
+Use **absolute** output paths. Relative paths resolve from the runner template, not from where you typed the command.
+
+The console reporter prints `[Total Coverage: NN.N%]` at the end.
+
+## Run It From Code or a Web Runner
 
 ```boxlang
-// tests/runner.cfm
-<cfscript>
-    testBox = new testbox.system.TestBox({
-        runner: "http://localhost:8080/index.cfm",
-        options: {
-            coverage: {
-                enabled: true,
-                pathMappings: {
-                    "/app": expandPath( "/" )
-                },
-                excludes: [
-                    "tests/**",
-                    "node_modules/**"
-                ]
-            }
-        }
-    })
-
-    results = testBox.run(
-        reporter: "HTMLCoverage",
-        outputFile: expandPath( "/coverage/report.html" )
-    )
-</cfscript>
-```
-
-## GitHub Actions with Coverage
-
-```yaml
-# .github/workflows/coverage.yml
-name: Test Coverage
-
-on:
-  push:
-    branches: [ main, development ]
-  pull_request:
-    branches: [ main ]
-
-jobs:
-  coverage:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup CommandBox
-        uses: ortus-solutions/setup-commandbox@v2
-
-      - name: Install Dependencies
-        run: box install
-
-      - name: Start Server
-        run: box server start port=8080
-
-      - name: Run Tests with Coverage
-        run: box testbox run --coverage --reporter=Cobertura --outputFile=coverage.xml
-
-      - name: Upload to Codecov
-        uses: codecov/codecov-action@v3
-        with:
-          files: ./coverage.xml
-          flags: unittests
-          fail_ci_if_error: true
-
-      - name: Stop Server
-        if: always()
-        run: box server stop
-```
-
-## Coverage in Application.cfc (FusionReactor)
-
-```boxlang
-// Application.cfc — FusionReactor-based coverage
-component {
-
-    function onApplicationStart() {
-        if ( getSetting( "environment" ) == "testing" ) {
-            application.coverageEnabled = true
+testbox = new testbox.system.TestBox(
+    directory = "tests.specs",
+    options = {
+        coverage : {
+            enabled        : true,
+            pathToCapture  : expandPath( "/root" ),
+            whitelist      : "",
+            blacklist      : "/testbox,/coldbox,/tests,/modules,Application.bx,/index.bxm",
+            browser        : { outputDir : expandPath( "/tests/results/coverage/browser" ) },
+            cobertura      : { XMLOutputPath : expandPath( "/tests/results/coverage/cobertura.xml" ) },
+            lcov           : { outputPath : expandPath( "/tests/results/coverage/lcov.info" ) },
+            sonarQube      : { XMLOutputPath : expandPath( "/tests/results/coverage/sonar.xml" ) },
+            coverageThresholds : { good : 85, bad : 50 }
         }
     }
-}
+)
+writeOutput( testbox.run( reporter = "simple" ) )
 ```
+
+The `/tests/runner.bxm` template reads the same settings from URL variables with `<bx:param>`: `url.coverageEnabled`, `url.coveragePathToCapture`, `url.coverageWhitelist`, `url.coverageBlacklist`, `url.coverageBrowserOutputDir`, `url.coverageSonarQubeXMLOutputPath`, `url.coverageCoberturaXMLOutputPath` and `url.coverageLcovOutputPath`.
+
+## Options Reference
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `enabled` | Turn coverage on or off | `false` |
+| `pathToCapture` | Absolute root folder to capture, typically the web root | project root |
+| `whitelist` | Comma-delimited globs, relative to `pathToCapture`, of the only files to match | everything |
+| `blacklist` | Comma-delimited globs, relative to `pathToCapture`, of files to ignore | none |
+| `browser.outputDir` | Folder for the HTML coverage browser | none |
+| `sonarQube.XMLOutputPath` | File for the SonarQube generic coverage XML | none |
+| `cobertura.XMLOutputPath` | File for the Cobertura XML | none |
+| `lcov.outputPath` | File for the LCOV file | none |
+| `coverageThresholds` | `{ good, bad }` percentages that drive colors, chips and filters | `{ good : 85, bad : 50 }` |
+
+`coverageThresholds` (TestBox 7.3) is the correctly spelled name. The old `coverageTresholds` spelling still works. A file is **good** at or above `good`, **bad** at or below `bad`, and in between otherwise.
+
+Track only your own code. Blacklist frameworks (ColdBox, TestBox), installed `/modules`, build folders and the `/tests` folder, or the numbers will be misleading.
+
+## What You Get (TestBox 7.3)
+
+- **Coverage card** in the HTML reporters (`simple`, `min`, `dot`, `doc`) and in the standalone coverage report: a coverage ring, threshold chips, report paths, your best and worst covered files, and a link to the browser.
+- **Coverage browser** (`browser.outputDir`): a self-contained site that works offline. The index has a coverage ring, a stacked bar and threshold chips, files grouped by folder with roll-ups, level and text filters, expand and collapse all, and `/` to focus the filter. Each file page highlights the whole file (BoxLang or CFScript by extension), shows covered, missed and non-executable lines with hit counts, and `N` / `Shift+N` jumps to the next or previous missed line. A light and dark theme switch is built in.
+- **Exports** for the tools you already use: Cobertura XML, LCOV and SonarQube generic coverage XML.
+
+## GitHub Actions
+
+Run coverage on the BoxLang jobs only. Publish the Cobertura file as a pull request comment and a job summary, and keep the reports as artifacts.
+
+```yaml
+- name: Run Tests
+  env:
+    BOXLANG_CODEPROFILERENABLED: ${{ startsWith( matrix.cfengine, 'boxlang' ) && 'true' || 'false' }}
+    TESTBOX_COVERAGE: ${{ startsWith( matrix.cfengine, 'boxlang' ) && 'true' || 'false' }}
+  run: ./run --coverage --coverage-cobertura-path=$PWD/tests/results/coverage/cobertura.xml
+
+- name: Code Coverage Summary
+  id: coverage
+  if: ${{ always() && hashFiles( 'tests/results/coverage/cobertura.xml' ) != '' }}
+  uses: irongut/CodeCoverageSummary@v1.3.0
+  with:
+    filename: tests/results/coverage/cobertura.xml
+    format: markdown
+    output: both
+    badge: true
+    indicators: true
+    hide_branch_rate: true
+    hide_complexity: true
+    thresholds: "50 85"
+
+- name: Add Code Coverage To Job Summary
+  if: ${{ always() && steps.coverage.outcome == 'success' }}
+  run: cat code-coverage-results.md >> "$GITHUB_STEP_SUMMARY"
+
+- name: Comment Code Coverage On The Pull Request
+  # Forks get a read only token, so they only see the job summary
+  if: ${{ always() && steps.coverage.outcome == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+  uses: marocchino/sticky-pull-request-comment@v2
+  continue-on-error: true
+  with:
+    header: code-coverage
+    path: code-coverage-results.md
+
+- name: Upload Code Coverage Artifacts
+  if: always()
+  uses: actions/upload-artifact@v7
+  with:
+    name: testbox-coverage
+    path: tests/results/coverage/
+```
+
+Cobertura and LCOV also feed Codecov, Coveralls and SonarQube.
 
 ## Identifying Untested Code
 
+1. Open the coverage browser and filter to the **bad** level.
+2. Open a file and press `N` to jump to each missed line.
+3. Write a spec for each missed branch, then re-run and watch the file move up.
+
 ```boxlang
-/**
- * Pattern: Identify uncovered branches systematically
- */
-component extends="testbox.system.BaseSpec" {
+class extends="testbox.system.BaseSpec" {
 
     function run() {
-        describe( "Coverage-driven testing", () => {
+        describe( "processOrder status handling", () => {
 
-            // Add tests for each branch to hit 100% branch coverage
-            describe( "processOrder status handling", () => {
-
-                it( "should handle pending orders", () => {
-                    result = orderService.process( { status: "pending" } )
-                    expect( result.action ).toBe( "queued" )
-                } )
-
-                it( "should handle active orders", () => {
-                    result = orderService.process( { status: "active" } )
-                    expect( result.action ).toBe( "processing" )
-                } )
-
-                it( "should handle cancelled orders", () => {
-                    result = orderService.process( { status: "cancelled" } )
-                    expect( result.action ).toBe( "skipped" )
-                } )
-
-                it( "should handle unknown status", () => {
-                    expect( () => {
-                        orderService.process( { status: "unknown" } )
-                    } ).toThrow( type: "InvalidStatusException" )
-                } )
+            it( "handles pending orders", () => {
+                expect( orderService.process( { status : "pending" } ).action ).toBe( "queued" )
             } )
+
+            it( "handles cancelled orders", () => {
+                expect( orderService.process( { status : "cancelled" } ).action ).toBe( "skipped" )
+            } )
+
+            it( "rejects an unknown status", () => {
+                expect( () => orderService.process( { status : "unknown" } ) ).toThrow( type = "InvalidStatusException" )
+            } )
+
         } )
     }
+
 }
 ```
-
-## Coverage Badge in README
-
-```markdown
-[![Coverage Status](https://codecov.io/gh/your-org/your-repo/branch/main/graph/badge.svg)](https://codecov.io/gh/your-org/your-repo)
-```
-
-## Excluding Code from Coverage
-
-```boxlang
-/**
- * Mark code explicitly excluded from coverage
- * (Useful for generated code, dead code paths, etc.)
- */
-component {
-
-    /**
-     * @covignore
-     */
-    function legacyMethod() {
-        // This method is excluded from coverage reports
-    }
-}
-```
-
-## Coverage Configuration Reference
-
-| Setting | Description | Default |
-|---------|-------------|---------|
-| `enabled` | Toggle coverage on/off | `false` |
-| `sonarQubeXML` | Path for SonarQube XML output | — |
-| `pathMappings` | Map virtual paths to disk paths | — |
-| `excludes` | Glob patterns to exclude from coverage | `[]` |
-| `includes` | Glob patterns to include (if set, excludes all others) | `[]` |
 
 ## Improving Coverage Checklist
 
-- [ ] Identify uncovered branches in if/else statements
-- [ ] Add tests for exception paths (`toThrow()` assertions)
-- [ ] Test null/empty input edge cases
-- [ ] Test boundary values (min/max numbers, empty strings)
-- [ ] Cover all `switch/case` branches
-- [ ] Add integration tests for database error paths
-- [ ] Test early-return conditions
+- [ ] Start the run with `BOXLANG_CODEPROFILERENABLED=true`
+- [ ] Blacklist frameworks, modules, build folders and tests
+- [ ] Use absolute paths for every output option and flag
+- [ ] Cover exception paths with `toThrow()`
+- [ ] Cover null and empty input, and boundary values
+- [ ] Cover every `switch` and `if` branch
+- [ ] Publish the Cobertura file in CI and keep the browser as an artifact
+
+## Learn More
+
+- Docs: https://testbox.ortusbooks.com/digging-deeper/code-coverage

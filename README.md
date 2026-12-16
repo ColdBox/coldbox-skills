@@ -134,7 +134,7 @@ The [`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json) registers these
 | [`reporters`](./testbox/reporters/SKILL.md) | ANTJunit/Console/Doc/JSON/JUnit/Min/Simple/Text/XML reporters, reporter options, spec attachments and attempts, custom IReporter implementations |
 | [`listeners`](./testbox/listeners/SKILL.md) | Run listeners (onBundleStart/End, onSuiteStart/End, onSpecStart/End), progress indicators, custom loggers, live dashboards |
 | [`testing-fixtures`](./testbox/testing-fixtures/SKILL.md) | Fixture factories, test data builders, shared fixture files, cbMockData integration, setup/teardown strategies |
-| [`testing-coverage`](./testbox/testing-coverage/SKILL.md) | Code coverage setup, coverage reporting, CI integration, TestBox coverage options, improving coverage of untested paths |
+| [`testing-coverage`](./testbox/testing-coverage/SKILL.md) | BoxLang code profiler coverage, --coverage CLI flags, coverage options and thresholds, coverage browser, Cobertura, LCOV and SonarQube exports, GitHub Actions coverage reports |
 | [`browser-testing`](./testbox/browser-testing/SKILL.md) | `BrowserSpec` browser tests on BoxLang with bx-playwright: `browse()`, annotations, the 9 browser matchers, automatic attachments, `attach()`, retries, `--failed`, `--web-server`, CI, debugging traces |
 
 ### `security` — Security and Authentication Skills

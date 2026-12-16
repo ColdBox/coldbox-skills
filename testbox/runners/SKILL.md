@@ -1,6 +1,6 @@
 ---
 name: testbox-runners
-description: "Use this skill when running TestBox tests: CommandBox CLI (testbox run), BoxLang CLI (./testbox/run), HTML web runner, programmatic TestBox instantiation (run/runRaw/runRemote), configuring test directories or bundles, using the streaming runner (--stream flag / StreamingRunner), watcher mode, all CLI flags (--show-failed-only, --dry-run, --slow-threshold-ms, --stacktrace, --max-failures), toggling code coverage with the coverageEnabled URL parameter (opt-in since TestBox 7.1), retrying failing specs (--retries), rerunning only the last failures (--failed), starting a web server for browser tests (--web-server, --web-server-url, --web-server-timeout), or setting up box.json testbox configuration."
+description: "Use this skill when running TestBox tests: CommandBox CLI (testbox run), BoxLang CLI (./testbox/run), HTML web runner, programmatic TestBox instantiation (run/runRaw/runRemote), configuring test directories or bundles, using the streaming runner (--stream flag / StreamingRunner), watcher mode, all CLI flags (--show-failed-only, --dry-run, --slow-threshold-ms, --stacktrace, --max-failures), code coverage (--coverage and the --coverage-* flags, BoxLang code profiler, the coverageEnabled URL parameter, opt-in since TestBox 7.1), retrying failing specs (--retries), rerunning only the last failures (--failed), starting a web server for browser tests (--web-server, --web-server-url, --web-server-timeout), or setting up box.json testbox configuration."
 applyTo: "**/tests/**/*.{bx,bxm,cfc,cfm,cfml}"
 ---
 
@@ -169,6 +169,30 @@ install testbox
 ./testbox/run --directory=tests/unit --show-failed-only --slow-threshold-ms=50 --top-slowest=5
 ```
 
+### Code Coverage Flags (TestBox 7.3)
+
+BoxLang only. Start the run with the profiler on, or nothing is captured:
+
+```bash
+BOXLANG_CODEPROFILERENABLED=true ./run --coverage \
+    --coverage-cobertura-path=$PWD/tests/results/coverage/cobertura.xml \
+    --coverage-lcov-path=$PWD/tests/results/coverage/lcov.info \
+    --coverage-browser-dir=$PWD/tests/results/coverage/browser
+```
+
+| Flag | Description |
+| --- | --- |
+| `--coverage` | Enable code coverage, default `false` |
+| `--coverage-path` | Folder to capture coverage for, defaults to the project root |
+| `--coverage-whitelist` | Globs, relative to the coverage path, to include |
+| `--coverage-blacklist` | Globs, relative to the coverage path, to exclude |
+| `--coverage-browser-dir` | Folder for the HTML coverage browser, wiped on every run |
+| `--coverage-sonarqube-path` | File for the SonarQube generic coverage XML |
+| `--coverage-cobertura-path` | File for the Cobertura XML |
+| `--coverage-lcov-path` | File for the LCOV file |
+
+Use absolute output paths. The console reporter prints `[Total Coverage: NN.N%]`. See the `testing-coverage` skill.
+
 ### Retries, Rerunning Failures and Web Servers (TestBox 7.2+)
 
 ```bash
@@ -287,19 +311,21 @@ Create `tests/runner.cfm` (or `tests/runner.cfm`):
 ### Coverage on the Web Runners (`coverageEnabled`)
 
 `HTMLRunner.cfm` and `StreamingRunner.cfm` accept a `coverageEnabled` URL parameter. **Since
-TestBox 7.1 it defaults to `false`** — it used to default to `true`, so every browser run paid
-the instrumentation cost. Coverage is now opt-in:
+TestBox 7.1 it defaults to `false`**: it used to default to `true`, so every browser run paid
+the profiler cost. Coverage is now opt-in:
 
 ```
-# No coverage — the default
+# No coverage, the default
 http://localhost:8080/tests/runner.cfm
 
-# Turn coverage on for this run (requires FusionReactor)
+# Turn coverage on for this run
 http://localhost:8080/tests/runner.cfm?coverageEnabled=true
 ```
 
+Coverage needs **BoxLang with the code profiler** (`BOXLANG_CODEPROFILERENABLED=true`). On Adobe ColdFusion and Lucee the parameter is ignored and no report is written. FusionReactor is no longer used. See the `testing-coverage` skill for every option.
+
 > Coverage configured in `box.json` or passed as `options.coverage` to `new TestBox()` is
-> unaffected — this default applies only to the URL parameter.
+> unaffected. This default applies only to the URL parameter.
 
 ---
 
